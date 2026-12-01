@@ -1,0 +1,45 @@
+"""Remembered user preferences (stored by Qt in the OS-native location).
+
+macOS: ~/Library/Preferences, Windows: registry. No file formats to maintain.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from PySide6.QtCore import QSettings
+
+DEFAULT_DIR = Path.home() / "Downloads"
+
+
+@dataclass(frozen=True)
+class Preferences:
+    output_dir: Path = DEFAULT_DIR
+    quality: str = ""  # combo-box label; "" = keep the UI default
+    subtitles: bool = False
+    subtitle_lang: str = ""  # combo-box label; "" = keep the UI default
+    playlist: bool = False
+
+
+class Settings:
+    def __init__(self, store: QSettings | None = None) -> None:
+        self._store = store or QSettings("YTD", "YTD")
+
+    def load(self) -> Preferences:
+        saved_dir = Path(str(self._store.value("output_dir", str(DEFAULT_DIR))))
+        return Preferences(
+            output_dir=saved_dir if saved_dir.is_dir() else DEFAULT_DIR,
+            quality=str(self._store.value("quality", "")),
+            subtitles=self._store.value("subtitles", False, type=bool),
+            subtitle_lang=str(self._store.value("subtitle_lang", "")),
+            playlist=self._store.value("playlist", False, type=bool),
+        )
+
+    def save(self, prefs: Preferences) -> None:
+        self._store.setValue("output_dir", str(prefs.output_dir))
+        self._store.setValue("quality", prefs.quality)
+        self._store.setValue("subtitles", prefs.subtitles)
+        self._store.setValue("subtitle_lang", prefs.subtitle_lang)
+        self._store.setValue("playlist", prefs.playlist)
+        self._store.sync()

@@ -46,8 +46,9 @@ class DownloadCard(QFrame):
         self._bar.setTextVisible(False)
         self._bar.setFixedHeight(8)
 
-        self._status = QLabel("Fetching video info…")
+        self._status = QLabel("Queued…")
         self._status.setObjectName("muted")
+        self._status.setWordWrap(True)
 
         self._action = QPushButton("Cancel")
         self._action.setObjectName("danger")
@@ -74,6 +75,7 @@ class DownloadCard(QFrame):
         row.addLayout(buttons)
 
         signals = worker.signals
+        signals.started.connect(self._on_started)
         signals.info.connect(self._on_info)
         signals.progress.connect(self._on_progress)
         signals.finished.connect(self._on_finished)
@@ -81,6 +83,8 @@ class DownloadCard(QFrame):
         signals.cancelled.connect(self._on_cancelled)
 
     # --- slots -----------------------------------------------------------
+    def _on_started(self) -> None:
+        self._status.setText("Fetching video info…")
     def _on_info(self, info: VideoInfo, thumb: bytes) -> None:
         self._title.setText(info.title)
         pixmap = QPixmap()
@@ -103,11 +107,12 @@ class DownloadCard(QFrame):
             self._bar.setValue(int(progress.percent))
         self._status.setText(format_status(progress))
 
-    def _on_finished(self, path: str) -> None:
+    def _on_finished(self, path: str, subtitle_error: str) -> None:
         self._file_path = Path(path)
         self._bar.setRange(0, 100)
         self._bar.setValue(100)
-        self._status.setText("Done")
+        note = f" – but subtitles failed: {subtitle_error}" if subtitle_error else ""
+        self._status.setText(f"Done{note}")
         self._done_ui(show_folder=True)
 
     def _on_failed(self, message: str) -> None:
@@ -125,10 +130,14 @@ class DownloadCard(QFrame):
         self._done_ui()
 
     # --- actions ---------------------------------------------------------
+    def cancel(self) -> None:
+        """Stop this download (no-op once it has finished)."""
+        self._worker.cancel()
+
     def _on_action(self) -> None:
         self._action.setEnabled(False)
         self._status.setText("Cancelling…")
-        self._worker.cancel()
+        self.cancel()
 
     def _show_in_folder(self) -> None:
         if self._file_path:

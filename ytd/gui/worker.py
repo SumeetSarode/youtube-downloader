@@ -1,4 +1,4 @@
-"""Runs one download on a Qt thread-pool thread and reports via signals."""
+"""Background workers: run yt-dlp off the UI thread and report via signals."""
 
 from __future__ import annotations
 
@@ -9,13 +9,14 @@ from PySide6.QtCore import QObject, QRunnable, Signal
 from yt_dlp.utils import DownloadCancelled
 
 from ytd.core.downloader import Downloader, clean_error
-from ytd.core.models import DownloadRequest, Progress, VideoInfo
+from ytd.core.models import DownloadRequest, VideoInfo
 
 
 class WorkerSignals(QObject):
+    started = Signal()  # left the queue, now running
     info = Signal(object, bytes)  # VideoInfo, thumbnail bytes (may be empty)
     progress = Signal(object)  # Progress
-    finished = Signal(str)  # final file path
+    finished = Signal(str, str)  # final file path, note ("" or why subtitles failed)
     failed = Signal(str)  # human-readable error
     cancelled = Signal()
 
@@ -46,15 +47,42 @@ class DownloadWorker(QRunnable):
         self.signals.info.emit(info, _fetch_bytes(info.thumbnail_url))
 
     def run(self) -> None:
+        if self._cancel.is_set():  # cancelled while still waiting in the queue
+            self.signals.cancelled.emit()
+            return
+        self.signals.started.emit()
         try:
-            path = self._downloader.download(
+            result = self._downloader.download(
                 self._request,
                 on_progress=self.signals.progress.emit,
                 on_info=self._on_info,
                 cancel=self._cancel,
             )
-            self.signals.finished.emit(str(path))
+            self.signals.finished.emit(str(result.path), result.subtitle_error or "")
         except DownloadCancelled:
             self.signals.cancelled.emit()
         except Exception as exc:  # noqa: BLE001 - surface anything to the user
             self.signals.failed.emit(clean_error(exc))
+
+
+class PlaylistSignals(QObject):
+    # Both carry the worker so the (GUI-thread) slot knows which job reported.
+    ready = Signal(object, object)  # PlaylistWorker, PlaylistInfo
+    failed = Signal(object, str)  # PlaylistWorker, message
+
+
+class PlaylistWorker(QRunnable):
+    """Expands a playlist link into its videos."""
+
+    def __init__(self, request: DownloadRequest, downloader: Downloader) -> None:
+        super().__init__()
+        self.setAutoDelete(False)  # MainWindow keeps us alive until we report
+        self.signals = PlaylistSignals()
+        self.request = request
+        self._downloader = downloader
+
+    def run(self) -> None:
+        try:
+            self.signals.ready.emit(self, self._downloader.list_playlist(self.request.url))
+        except Exception as exc:  # noqa: BLE001
+            self.signals.failed.emit(self, clean_error(exc))

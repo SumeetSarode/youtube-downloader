@@ -3,6 +3,7 @@
 from pathlib import Path
 
 CHEVRON = (Path(__file__).parent / "assets" / "chevron-down.svg").as_posix()
+CHECK = (Path(__file__).parent / "assets" / "check.svg").as_posix()
 
 GREEN = "#1a7f37"  # white text on this = 5.1:1
 GREEN_HOVER = "#156d2e"
@@ -44,6 +45,17 @@ QPushButton#danger {{ color: {DANGER}; }}
 #cardTitle {{ font-weight: 600; }}
 #thumb {{ background: {SURFACE}; border-radius: 4px; }}
 #error {{ color: {DANGER}; }}
+QStatusBar {{ background: white; border-top: 1px solid {BORDER}; color: {MUTED}; }}
+QStatusBar QLabel {{ background: transparent; color: {MUTED}; }}
+QCheckBox {{ background: transparent; spacing: 8px; }}
+QCheckBox:disabled {{ color: {MUTED}; }}
+QCheckBox::indicator {{
+    width: 18px; height: 18px; border: 2px solid {MUTED}; border-radius: 4px; background: white;
+}}
+QCheckBox::indicator:checked {{ background: {GREEN}; border-color: {GREEN}; image: url({CHECK}); }}
+QCheckBox::indicator:focus {{ border-color: {GREEN}; }}
+QCheckBox::indicator:disabled {{ border-color: {BORDER}; background: {SURFACE}; }}
+QComboBox:disabled {{ color: {MUTED}; background: {SURFACE}; }}
 
 QProgressBar {{
     border: none; border-radius: 4px; background: {BORDER}; height: 8px; text-align: center;

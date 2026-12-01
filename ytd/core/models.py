@@ -27,12 +27,32 @@ VIDEO_QUALITIES: dict[str, int | None] = {
 }
 
 
+#: Subtitle languages offered in the UI -> yt-dlp language code.
+SUBTITLE_LANGUAGES: dict[str, str] = {
+    "English": "en",
+    "Spanish": "es",
+    "French": "fr",
+    "German": "de",
+    "Portuguese": "pt",
+    "Hindi": "hi",
+    "Japanese": "ja",
+    "Arabic": "ar",
+}
+
+
 @dataclass(frozen=True)
 class DownloadRequest:
     url: str
     output_dir: Path
     mode: Mode = Mode.VIDEO
     max_height: int | None = None  # ignored for audio
+    subtitle_lang: str | None = None  # e.g. "en"; ignored for audio
+
+
+@dataclass(frozen=True)
+class DownloadResult:
+    path: Path
+    subtitle_error: str | None = None  # set when the video saved but subtitles didn't
 
 
 @dataclass(frozen=True)
@@ -40,6 +60,23 @@ class VideoInfo:
     title: str
     thumbnail_url: str | None = None
     duration_s: int | None = None
+
+
+@dataclass(frozen=True)
+class PlaylistEntry:
+    url: str
+    title: str
+
+
+@dataclass(frozen=True)
+class PlaylistInfo:
+    """A playlist expanded into single-video entries.
+
+    A plain video link yields one entry and `title` is None.
+    """
+
+    title: str | None
+    entries: tuple[PlaylistEntry, ...]
 
 
 @dataclass(frozen=True)
