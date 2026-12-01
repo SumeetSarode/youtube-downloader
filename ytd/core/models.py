@@ -66,6 +66,7 @@ class VideoInfo:
 class PlaylistEntry:
     url: str
     title: str
+    duration_s: int | None = None
 
 
 @dataclass(frozen=True)

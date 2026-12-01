@@ -18,6 +18,11 @@ QWidget {{ font-size: 14px; color: {TEXT}; background: white; }}
 QMainWindow, QScrollArea, #list {{ background: {SURFACE}; }}
 #header {{ background: white; border-bottom: 1px solid {BORDER}; }}
 #logo {{ font-size: 22px; font-weight: 700; color: {GREEN}; }}
+#heading {{ font-size: 20px; font-weight: 700; }}
+QListWidget {{ background: white; border: 1px solid {BORDER}; border-radius: 6px; }}
+QListWidget::item {{ padding: 8px 6px; }}
+QListWidget::item:selected {{ background: #dcf2e3; color: {TEXT}; }}
+QListWidget::item:hover {{ background: {SURFACE}; }}
 #tagline, #muted {{ color: {MUTED}; }}
 #empty {{ color: {MUTED}; font-size: 15px; background: transparent; }}
 
@@ -38,6 +43,8 @@ QPushButton#primary {{
     background: {GREEN}; color: white; border: none; font-weight: 600; padding: 9px 22px;
 }}
 QPushButton#primary:hover {{ background: {GREEN_HOVER}; }}
+QPushButton:disabled {{ color: {MUTED}; background: {SURFACE}; }}
+QPushButton#primary:disabled {{ color: {MUTED}; background: {BORDER}; }}
 QPushButton#danger {{ color: {DANGER}; }}
 
 #card {{ background: white; border: 1px solid {BORDER}; border-radius: 8px; }}
@@ -49,10 +56,12 @@ QStatusBar {{ background: white; border-top: 1px solid {BORDER}; color: {MUTED};
 QStatusBar QLabel {{ background: transparent; color: {MUTED}; }}
 QCheckBox {{ background: transparent; spacing: 8px; }}
 QCheckBox:disabled {{ color: {MUTED}; }}
-QCheckBox::indicator {{
+QCheckBox::indicator, QListView::indicator {{
     width: 18px; height: 18px; border: 2px solid {MUTED}; border-radius: 4px; background: white;
 }}
-QCheckBox::indicator:checked {{ background: {GREEN}; border-color: {GREEN}; image: url({CHECK}); }}
+QCheckBox::indicator:checked, QListView::indicator:checked {{
+    background: {GREEN}; border-color: {GREEN}; image: url({CHECK});
+}}
 QCheckBox::indicator:focus {{ border-color: {GREEN}; }}
 QCheckBox::indicator:disabled {{ border-color: {BORDER}; background: {SURFACE}; }}
 QComboBox:disabled {{ color: {MUTED}; background: {SURFACE}; }}

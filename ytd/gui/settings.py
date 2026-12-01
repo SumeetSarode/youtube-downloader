@@ -19,7 +19,6 @@ class Preferences:
     quality: str = ""  # combo-box label; "" = keep the UI default
     subtitles: bool = False
     subtitle_lang: str = ""  # combo-box label; "" = keep the UI default
-    playlist: bool = False
 
 
 class Settings:
@@ -33,7 +32,6 @@ class Settings:
             quality=str(self._store.value("quality", "")),
             subtitles=self._store.value("subtitles", False, type=bool),
             subtitle_lang=str(self._store.value("subtitle_lang", "")),
-            playlist=self._store.value("playlist", False, type=bool),
         )
 
     def save(self, prefs: Preferences) -> None:
@@ -41,5 +39,4 @@ class Settings:
         self._store.setValue("quality", prefs.quality)
         self._store.setValue("subtitles", prefs.subtitles)
         self._store.setValue("subtitle_lang", prefs.subtitle_lang)
-        self._store.setValue("playlist", prefs.playlist)
         self._store.sync()

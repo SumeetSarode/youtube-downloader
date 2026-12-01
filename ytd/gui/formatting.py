@@ -27,6 +27,15 @@ def format_eta(seconds: int | None) -> str:
     return f"{secs}s left"
 
 
+def format_duration(seconds: int | None) -> str:
+    """3:45 or 1:02:03 (empty when unknown)."""
+    if not seconds:
+        return ""
+    minutes, secs = divmod(seconds, 60)
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours}:{minutes:02d}:{secs:02d}" if hours else f"{minutes}:{secs:02d}"
+
+
 def format_status(progress: Progress) -> str:
     if progress.stage is Stage.PROCESSING:
         return "Converting…"

@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import functools
 import threading
 import urllib.request
+from typing import Callable
 
 from PySide6.QtCore import QObject, QRunnable, Signal
 from yt_dlp.utils import DownloadCancelled
@@ -19,6 +21,23 @@ class WorkerSignals(QObject):
     finished = Signal(str, str)  # final file path, note ("" or why subtitles failed)
     failed = Signal(str)  # human-readable error
     cancelled = Signal()
+
+
+def _tolerate_closed_window(run: Callable[[object], None]) -> Callable[[object], None]:
+    """Let a worker exit quietly if its window closed while it was still running.
+
+    Qt then deletes the worker's signals and emit() raises RuntimeError. Nobody
+    is listening any more, so there is nothing useful to report.
+    """
+
+    @functools.wraps(run)
+    def wrapper(self: object) -> None:
+        try:
+            run(self)
+        except RuntimeError:
+            pass
+
+    return wrapper
 
 
 def _fetch_bytes(url: str | None, timeout: float = 10) -> bytes:
@@ -46,6 +65,7 @@ class DownloadWorker(QRunnable):
     def _on_info(self, info: VideoInfo) -> None:
         self.signals.info.emit(info, _fetch_bytes(info.thumbnail_url))
 
+    @_tolerate_closed_window
     def run(self) -> None:
         if self._cancel.is_set():  # cancelled while still waiting in the queue
             self.signals.cancelled.emit()
@@ -81,6 +101,7 @@ class PlaylistWorker(QRunnable):
         self.request = request
         self._downloader = downloader
 
+    @_tolerate_closed_window
     def run(self) -> None:
         try:
             self.signals.ready.emit(self, self._downloader.list_playlist(self.request.url))

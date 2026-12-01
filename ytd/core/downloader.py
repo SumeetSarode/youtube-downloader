@@ -160,7 +160,14 @@ class Downloader:
         for entry in info["entries"]:
             entry_url = (entry or {}).get("url") or (entry or {}).get("webpage_url")
             if entry_url:
-                entries.append(PlaylistEntry(entry_url, entry.get("title") or entry_url))
+                duration = entry.get("duration")
+                entries.append(
+                    PlaylistEntry(
+                        entry_url,
+                        entry.get("title") or entry_url,
+                        int(duration) if duration else None,
+                    )
+                )
         return PlaylistInfo(info.get("title"), tuple(entries))
 
     def download(

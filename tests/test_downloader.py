@@ -201,3 +201,11 @@ def test_other_errors_are_not_swallowed(tmp_path):
         Downloader(Broken).download(
             DownloadRequest("http://x", tmp_path, subtitle_lang="es"), lambda p: None, lambda i: None, threading.Event()
         )
+
+
+def test_list_playlist_keeps_durations():
+    class Timed(FakeFlatYDL):
+        info = {"title": "T", "entries": [{"url": "http://v/1", "title": "A", "duration": 125.0}, {"url": "http://v/2"}]}
+
+    entries = Downloader(Timed).list_playlist("http://p").entries
+    assert [e.duration_s for e in entries] == [125, None]

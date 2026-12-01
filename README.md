@@ -4,7 +4,11 @@ A free video downloader for YouTube and 1000+ other sites, powered by
 [yt-dlp](https://github.com/yt-dlp/yt-dlp). Paste a link, pick a quality, download.
 
 - MP4 video (best / 1080p / 720p / 480p / 360p) or MP3 audio
-- Whole playlists (tick "Download whole playlist"; saved into a folder named after it)
+- Playlists: paste a YouTube playlist link (or a video link that has `&list=`) and YTD asks:
+  just this video, the entire playlist, or **Choose videos…**, which opens a full-size
+  window to tick the ones you want (with a filter box and Select all / none).
+  Playlist downloads go into a folder named after the playlist.
+  (Playlist detection currently covers YouTube links only.)
 - Optional subtitles as a `.srt` file next to the video
 - Remembers your folder and options between launches
 - Up to 3 downloads at once; each can be cancelled

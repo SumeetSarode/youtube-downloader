@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
     QComboBox,
+    QDialog,
     QFileDialog,
     QHBoxLayout,
     QLabel,
@@ -23,15 +24,18 @@ from PySide6.QtWidgets import (
 )
 
 from ytd.core.downloader import Downloader, safe_folder_name
+from ytd.core.links import link_hint
 from ytd.core.models import (
     SUBTITLE_LANGUAGES,
     VIDEO_QUALITIES,
     DownloadRequest,
     Mode,
+    PlaylistEntry,
     PlaylistInfo,
 )
 
 from .download_card import DownloadCard
+from .playlist_dialogs import PlaylistChoice, PlaylistPicker, ask_playlist_choice
 from .settings import Preferences, Settings
 from .worker import DownloadWorker, PlaylistWorker
 
@@ -100,7 +104,6 @@ class MainWindow(QMainWindow):
         self._subtitle_lang = QComboBox()
         self._subtitle_lang.setAccessibleName("Subtitle language")
         self._subtitle_lang.addItems(SUBTITLE_LANGUAGES)
-        self._playlist = QCheckBox("Download whole playlist")
         options_row = QHBoxLayout()
         options_row.addWidget(QLabel("Quality:"))
         options_row.addWidget(self._quality)
@@ -108,8 +111,6 @@ class MainWindow(QMainWindow):
         options_row.addWidget(self._subtitles)
         options_row.addSpacing(6)
         options_row.addWidget(self._subtitle_lang)
-        options_row.addSpacing(16)
-        options_row.addWidget(self._playlist)
         options_row.addStretch()
 
         self._folder_label = QLabel()
@@ -154,7 +155,6 @@ class MainWindow(QMainWindow):
         self._quality.setCurrentText(prefs.quality)
         self._subtitles.setChecked(prefs.subtitles)
         self._subtitle_lang.setCurrentText(prefs.subtitle_lang)
-        self._playlist.setChecked(prefs.playlist)
         self._sync_subtitle_controls()
 
     def _connect_preference_signals(self) -> None:
@@ -164,7 +164,6 @@ class MainWindow(QMainWindow):
             self._quality.currentTextChanged,
             self._subtitles.toggled,
             self._subtitle_lang.currentTextChanged,
-            self._playlist.toggled,
         ):
             signal.connect(self._save_preferences)
 
@@ -175,7 +174,6 @@ class MainWindow(QMainWindow):
                 quality=self._quality.currentText(),
                 subtitles=self._subtitles.isChecked(),
                 subtitle_lang=self._subtitle_lang.currentText(),
-                playlist=self._playlist.isChecked(),
             )
         )
 
@@ -212,13 +210,16 @@ class MainWindow(QMainWindow):
             return
 
         request = self._current_request(url)
-        self._url.clear()
-        if self._playlist.isChecked():
-            self._expand_playlist(request)
+        if link_hint(url).is_playlist:
+            self._read_playlist(request)  # we ask what to do once we know what's inside
         else:
+            self._url.clear()
             self._add_card(url, request)
 
-    def _expand_playlist(self, request: DownloadRequest) -> None:
+    def _read_playlist(self, request: DownloadRequest) -> None:
+        if self._playlist_jobs:
+            self.statusBar().showMessage("Still reading the previous playlist…", 3000)
+            return
         self.statusBar().showMessage("Reading playlist…")
         job = PlaylistWorker(request, self._downloader)
         self._playlist_jobs.add(job)
@@ -228,12 +229,39 @@ class MainWindow(QMainWindow):
 
     def _on_playlist_ready(self, job: PlaylistWorker, info: PlaylistInfo) -> None:
         self._playlist_jobs.discard(job)
+        self.statusBar().clearMessage()
         request = job.request
-        folder = request.output_dir / safe_folder_name(info.title) if info.title else request.output_dir
-        count = len(info.entries)
+        if not info.entries:
+            self.statusBar().showMessage("That playlist is empty or private.")
+            return
+
+        playlist_folder = request.output_dir / safe_folder_name(info.title) if info.title else request.output_dir
+        if len(info.entries) == 1:  # nothing to choose between
+            entries, folder = list(info.entries), request.output_dir
+        else:
+            choice = ask_playlist_choice(self, info, link_hint(request.url).has_video)
+            if choice is PlaylistChoice.THIS_VIDEO:
+                self._url.clear()
+                self._add_card(request.url, request)  # noplaylist is on: just that video
+                return
+            if choice is PlaylistChoice.ALL:
+                entries, folder = list(info.entries), playlist_folder
+            elif choice is PlaylistChoice.PICK:
+                picker = PlaylistPicker(info, self)
+                if picker.exec() != QDialog.DialogCode.Accepted:
+                    return
+                entries, folder = picker.selected_entries(), playlist_folder
+            else:  # cancelled: leave the link in the box so nothing is lost
+                return
+
+        self._url.clear()
+        self._queue_entries(entries, request, folder)
+
+    def _queue_entries(self, entries: list[PlaylistEntry], request: DownloadRequest, folder: Path) -> None:
+        count = len(entries)
         self.statusBar().showMessage(f"Queued {count} video{'s' if count != 1 else ''}", 5000)
         # Insert in reverse so the first video ends up at the top of the list.
-        for entry in reversed(info.entries):
+        for entry in reversed(entries):
             self._add_card(entry.title, replace(request, url=entry.url, output_dir=folder))
 
     def _on_playlist_failed(self, job: PlaylistWorker, message: str) -> None:
