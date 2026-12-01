@@ -106,6 +106,7 @@ class MainWindow(QMainWindow):
         options_row.addWidget(self._quality)
         options_row.addSpacing(16)
         options_row.addWidget(self._subtitles)
+        options_row.addSpacing(6)
         options_row.addWidget(self._subtitle_lang)
         options_row.addSpacing(16)
         options_row.addWidget(self._playlist)

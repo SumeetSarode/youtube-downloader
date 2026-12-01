@@ -6,10 +6,13 @@ requires-python = ">=3.10"
 dependencies = [
     "yt-dlp[default]",
     "PySide6-Essentials",
+    "imageio-ffmpeg",  # bundled static ffmpeg: no install needed on the user's machine
+    "deno",  # JS runtime yt-dlp needs for YouTube
 ]
 
 [project.optional-dependencies]
 dev = ["pytest"]
+build = ["pyinstaller"]
 
 [project.scripts]
 ytd = "ytd.__main__:main"

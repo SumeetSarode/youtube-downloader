@@ -1,0 +1,41 @@
+name: Build apps
+
+# Builds YTD.app (macOS) and YTD.exe (Windows) and attaches the zips to the run.
+# PyInstaller can't cross-compile, so each OS builds on its own runner.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -e ".[dev,build]"
+      - run: python -m pytest -q
+      - run: python build.py
+
+      # A double-clicked app has no console, so prove it is self-contained
+      # by asking the *built* app to check its own bundled tools.
+      - name: Self-test built app (macOS)
+        if: runner.os == 'macOS'
+        run: dist/YTD.app/Contents/MacOS/YTD --self-test
+      - name: Self-test built app (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $p = Start-Process dist/YTD/YTD.exe -ArgumentList "--self-test" -Wait -PassThru
+          exit $p.ExitCode
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YTD-${{ runner.os }}
+          path: dist/*.zip

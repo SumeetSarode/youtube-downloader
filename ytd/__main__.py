@@ -1,16 +1,38 @@
-"""Entry point: `python -m ytd` or the `ytd` console script."""
+"""Entry point: `python -m ytd`, the `ytd` console script, or the packaged app."""
 
 from __future__ import annotations
 
 import sys
 
-from PySide6.QtWidgets import QApplication
 
-from ytd.gui.main_window import MainWindow
-from ytd.gui.styles import STYLESHEET
+def _say(text: str) -> None:
+    if sys.stdout:  # a windowed Windows app has no stdout
+        print(text)
 
 
-def main() -> int:
+def _self_test(args: list[str]) -> int:
+    from ytd.selftest import find_problems, try_download
+
+    problems = find_problems()
+    if "--url" in args:  # optional real download: needs internet
+        url = args[args.index("--url") + 1]
+        if error := try_download(url):
+            problems.append(f"test download failed: {error}")
+    _say("\n".join(problems) if problems else "OK: tools found and everything works.")
+    return 1 if problems else 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    if "--self-test" in args:
+        return _self_test(args)
+
+    # Imported lazily so --self-test works without touching Qt.
+    from PySide6.QtWidgets import QApplication
+
+    from ytd.gui.main_window import MainWindow
+    from ytd.gui.styles import STYLESHEET
+
     app = QApplication(sys.argv)
     app.setStyleSheet(STYLESHEET)
     window = MainWindow()

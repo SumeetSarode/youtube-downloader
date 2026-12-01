@@ -1,0 +1,54 @@
+# YTD
+
+A free video downloader for YouTube and 1000+ other sites, powered by
+[yt-dlp](https://github.com/yt-dlp/yt-dlp). Paste a link, pick a quality, download.
+
+- MP4 video (best / 1080p / 720p / 480p / 360p) or MP3 audio
+- Whole playlists (tick "Download whole playlist"; saved into a folder named after it)
+- Optional subtitles as a `.srt` file next to the video
+- Remembers your folder and options between launches
+- Up to 3 downloads at once; each can be cancelled
+
+## Run from source
+
+```bash
+uv venv --python 3.13
+uv pip install -e ".[dev]"
+python -m ytd          # or: .venv/bin/python -m ytd
+python -m pytest
+```
+
+## Build a double-click app
+
+PyInstaller can't cross-compile, so build on the OS you want to target:
+
+```bash
+uv pip install -e ".[build]"
+python build.py        # -> dist/YTD-<os>-<arch>.zip
+```
+
+- **macOS:** unzip, then drag `YTD.app` anywhere and double-click it.
+- **Windows:** unzip, then double-click `YTD\YTD.exe` (keep the folder together).
+
+ffmpeg and deno are bundled, so users install nothing. No Mac handy for Windows,
+or vice versa? Run the **Build apps** GitHub Action: it builds both.
+
+`YTD --self-test` checks that the bundled tools work (exit code 0 = good).
+
+### First-launch warnings
+
+The apps are unsigned (signing costs money and needs developer accounts), so:
+
+- **macOS:** first time, right-click `YTD.app` -> Open -> Open.
+- **Windows:** SmartScreen says "unknown publisher": More info -> Run anyway.
+
+## Layout
+
+```
+ytd/core/   yt-dlp wrapper; never imports Qt
+ytd/gui/    PySide6 window, cards, workers, styles
+tests/      engine tests use a fake yt-dlp; GUI tests run offscreen
+build.py    PyInstaller build for the current OS
+```
+
+Only download videos you have the right to download.
