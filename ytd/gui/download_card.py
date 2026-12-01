@@ -1,0 +1,141 @@
+"""One row in the download list: thumbnail, title, progress and actions."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from PySide6.QtCore import Qt, QUrl, Signal
+from PySide6.QtGui import QDesktopServices, QPixmap
+from PySide6.QtWidgets import (
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QProgressBar,
+    QPushButton,
+    QVBoxLayout,
+)
+
+from ytd.core.models import Progress, VideoInfo
+
+from .formatting import format_status
+from .worker import DownloadWorker
+
+THUMB_W, THUMB_H = 128, 72
+
+
+class DownloadCard(QFrame):
+    removed = Signal(object)  # emits self
+
+    def __init__(self, url: str, worker: DownloadWorker) -> None:
+        super().__init__()
+        self.setObjectName("card")
+        self._worker = worker
+        self._file_path: Path | None = None
+
+        self._thumb = QLabel()
+        self._thumb.setObjectName("thumb")
+        self._thumb.setFixedSize(THUMB_W, THUMB_H)
+        self._thumb.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        self._title = QLabel(url)
+        self._title.setObjectName("cardTitle")
+        self._title.setWordWrap(True)
+
+        self._bar = QProgressBar()
+        self._bar.setRange(0, 0)  # busy until we know more
+        self._bar.setTextVisible(False)
+        self._bar.setFixedHeight(8)
+
+        self._status = QLabel("Fetching video info…")
+        self._status.setObjectName("muted")
+
+        self._action = QPushButton("Cancel")
+        self._action.setObjectName("danger")
+        self._action.clicked.connect(self._on_action)
+        self._open = QPushButton("Show in folder")
+        self._open.clicked.connect(self._show_in_folder)
+        self._open.hide()
+        self._remove = QPushButton("Remove")
+        self._remove.clicked.connect(lambda: self.removed.emit(self))
+        self._remove.hide()
+
+        buttons = QHBoxLayout()
+        for btn in (self._action, self._open, self._remove):
+            buttons.addWidget(btn)
+
+        text = QVBoxLayout()
+        text.addWidget(self._title)
+        text.addWidget(self._bar)
+        text.addWidget(self._status)
+
+        row = QHBoxLayout(self)
+        row.addWidget(self._thumb)
+        row.addLayout(text, stretch=1)
+        row.addLayout(buttons)
+
+        signals = worker.signals
+        signals.info.connect(self._on_info)
+        signals.progress.connect(self._on_progress)
+        signals.finished.connect(self._on_finished)
+        signals.failed.connect(self._on_failed)
+        signals.cancelled.connect(self._on_cancelled)
+
+    # --- slots -----------------------------------------------------------
+    def _on_info(self, info: VideoInfo, thumb: bytes) -> None:
+        self._title.setText(info.title)
+        pixmap = QPixmap()
+        if thumb and pixmap.loadFromData(thumb):
+            self._thumb.setPixmap(
+                pixmap.scaled(
+                    THUMB_W,
+                    THUMB_H,
+                    Qt.AspectRatioMode.KeepAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation,
+                )
+            )
+        self._status.setText("Starting…")
+
+    def _on_progress(self, progress: Progress) -> None:
+        if progress.stage.value == "processing":
+            self._bar.setRange(0, 0)
+        else:
+            self._bar.setRange(0, 100)
+            self._bar.setValue(int(progress.percent))
+        self._status.setText(format_status(progress))
+
+    def _on_finished(self, path: str) -> None:
+        self._file_path = Path(path)
+        self._bar.setRange(0, 100)
+        self._bar.setValue(100)
+        self._status.setText("Done")
+        self._done_ui(show_folder=True)
+
+    def _on_failed(self, message: str) -> None:
+        self._bar.setRange(0, 100)
+        self._bar.setValue(0)
+        self._status.setObjectName("error")
+        self._status.setStyleSheet("")  # force re-polish with the new object name
+        self._status.setText(f"Failed: {message}")
+        self._done_ui()
+
+    def _on_cancelled(self) -> None:
+        self._bar.setRange(0, 100)
+        self._bar.setValue(0)
+        self._status.setText("Cancelled")
+        self._done_ui()
+
+    # --- actions ---------------------------------------------------------
+    def _on_action(self) -> None:
+        self._action.setEnabled(False)
+        self._status.setText("Cancelling…")
+        self._worker.cancel()
+
+    def _show_in_folder(self) -> None:
+        if self._file_path:
+            folder = self._file_path if self._file_path.is_dir() else self._file_path.parent
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
+
+    def _done_ui(self, show_folder: bool = False) -> None:
+        self._action.hide()
+        self._open.setVisible(show_folder)
+        self._remove.show()
