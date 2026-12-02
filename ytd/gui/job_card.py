@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QUrl, Signal
-from PySide6.QtGui import QDesktopServices, QPixmap
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 from ytd.core.models import Progress, VideoInfo
 
 from .formatting import format_status
+from .reveal import reveal
 from .worker import JobWorker
 
 THUMB_W, THUMB_H = 128, 72
@@ -27,6 +28,7 @@ class JobCard(QFrame):
     """Shows any JobWorker: it only needs the worker's `signals` and `cancel()`."""
 
     removed = Signal(object)  # emits self
+    completed = Signal(object, str)  # emits (self, path of the finished file)
 
     def __init__(
         self,
@@ -34,12 +36,15 @@ class JobCard(QFrame):
         worker: JobWorker,
         start_text: str = "Fetching video info…",
         placeholder: str = "",
+        context: object = None,
     ) -> None:
         super().__init__()
         self.setObjectName("card")
+        self.context = context  # opaque: for whoever listens to `completed` (e.g. the History recorder)
         self._worker = worker
         self._start_text = start_text  # what to say once the job leaves the queue
         self._file_path: Path | None = None
+        self._thumb_bytes = b""
 
         self._thumb = QLabel(placeholder)  # shown until a real thumbnail arrives (e.g. "WAV")
         self._thumb.setObjectName("thumb")
@@ -96,8 +101,10 @@ class JobCard(QFrame):
     def _on_started(self) -> None:
         self._bar.setRange(0, 0)  # busy: working, but no percentage yet
         self._status.setText(self._start_text)
+
     def _on_info(self, info: VideoInfo, thumb: bytes) -> None:
         self._title.setText(info.title)
+        self._thumb_bytes = thumb
         pixmap = QPixmap()
         if thumb and pixmap.loadFromData(thumb):
             self._thumb.setPixmap(
@@ -125,6 +132,7 @@ class JobCard(QFrame):
         note = f" – but subtitles failed: {subtitle_error}" if subtitle_error else ""
         self._status.setText(f"Done{note}")
         self._done_ui(show_folder=True)
+        self.completed.emit(self, path)
 
     def _on_failed(self, message: str) -> None:
         self._bar.setRange(0, 100)
@@ -140,6 +148,16 @@ class JobCard(QFrame):
         self._status.setText("Cancelled")
         self._done_ui()
 
+    # --- what a listener needs to know -------------------------------------
+    @property
+    def title(self) -> str:
+        return self._title.text()
+
+    @property
+    def thumbnail(self) -> bytes:
+        """The thumbnail image data as received (empty if there is none)."""
+        return self._thumb_bytes
+
     # --- actions ---------------------------------------------------------
     def cancel(self) -> None:
         """Stop this download (no-op once it has finished)."""
@@ -152,8 +170,7 @@ class JobCard(QFrame):
 
     def _show_in_folder(self) -> None:
         if self._file_path:
-            folder = self._file_path if self._file_path.is_dir() else self._file_path.parent
-            QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
+            reveal(self._file_path)
 
     def _done_ui(self, show_folder: bool = False) -> None:
         self._action.hide()

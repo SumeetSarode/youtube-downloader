@@ -11,11 +11,13 @@ def _say(text: str) -> None:
 
 
 def _self_test(args: list[str]) -> int:
-    from ytd.selftest import find_problems, try_convert, try_download
+    from ytd.selftest import find_problems, try_convert, try_download, try_history
 
     problems = find_problems()
     if error := try_convert():  # offline and quick: proves the Convert tab works in this build
         problems.append(f"test conversion failed: {error}")
+    if error := try_history():  # ...and that History can record and follow a moved file
+        problems.append(f"history check failed: {error}")
     if "--url" in args:  # optional real download: needs internet
         url = args[args.index("--url") + 1]
         if error := try_download(url):
@@ -36,6 +38,8 @@ def main(argv: list[str] | None = None) -> int:
     from ytd.gui.styles import STYLESHEET
 
     app = QApplication(sys.argv)
+    app.setOrganizationName("YTD")  # names the per-user data folder where History is kept
+    app.setApplicationName("YTD")
     app.setStyleSheet(STYLESHEET)
     window = MainWindow()
     window.show()

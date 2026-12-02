@@ -1,4 +1,4 @@
-from ytd.selftest import find_problems, missing_encoders, parse_encoders, try_convert
+from ytd.selftest import find_problems, missing_encoders, parse_encoders, try_convert, try_history
 from ytd.core.binaries import ffmpeg_path
 
 SAMPLE = """\
@@ -35,3 +35,7 @@ def test_self_test_passes_in_the_dev_environment():
 
 def test_a_real_tiny_conversion_works():
     assert try_convert() is None
+
+
+def test_history_can_record_and_follow_a_moved_file():
+    assert try_history() is None

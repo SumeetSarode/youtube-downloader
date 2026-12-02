@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 
 from ytd.core.converter import Converter
 from ytd.core.downloader import Downloader, safe_folder_name
+from ytd.core.history import KIND_DOWNLOAD, HistoryStore, NewHistoryItem
 from ytd.core.links import link_hint
 from ytd.core.models import (
     SUBTITLE_LANGUAGES,
@@ -36,10 +37,11 @@ from ytd.core.models import (
 )
 
 from .convert_page import ConvertPage
+from .history_page import HistoryPage
 from .job_card import JobCard
 from .job_list import JobList
 from .playlist_dialogs import PlaylistChoice, PlaylistPicker, ask_playlist_choice
-from .settings import Preferences, Settings
+from .settings import Preferences, Settings, default_history_path
 from .worker import DownloadWorker, PlaylistWorker
 
 AUDIO_LABEL = "Audio only (MP3)"
@@ -52,6 +54,7 @@ class MainWindow(QMainWindow):
         downloader: Downloader | None = None,
         settings: Settings | None = None,
         converter: Converter | None = None,
+        history: HistoryStore | None = None,
     ) -> None:
         super().__init__()
         self.setWindowTitle("YTD – Video Downloader & Converter")
@@ -73,11 +76,18 @@ class MainWindow(QMainWindow):
         download_layout.addWidget(self._jobs, stretch=1)
 
         self._convert_page = ConvertPage(converter, initial_format=prefs.convert_format)
+        self._history = history or HistoryStore(default_history_path())
+        self._history_page = HistoryPage(self._history)
 
-        tabs = QTabWidget()
+        self._tabs = QTabWidget()
+        tabs = self._tabs
         tabs.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)  # lets the stylesheet paint the whole strip
         tabs.addTab(download_tab, "Download")
         tabs.addTab(self._convert_page, "Convert")
+        tabs.addTab(self._history_page, "History")
+        tabs.currentChanged.connect(self._on_tab_changed)
+        self._jobs.completed.connect(self._record_history)
+        self._convert_page.job_completed.connect(self._record_history)
         logo = QLabel("YTD")
         logo.setObjectName("logo")
         logo.setAlignment(Qt.AlignmentFlag.AlignVCenter)
@@ -269,14 +279,39 @@ class MainWindow(QMainWindow):
     def _add_cards(self, items: list[tuple[str, DownloadRequest]]) -> None:
         """Show a card per (label, request), and download them in the order given."""
         workers = [DownloadWorker(request, self._downloader) for _, request in items]
-        self._jobs.add_all([JobCard(label, worker) for (label, _), worker in zip(items, workers)])
+        cards = [
+            JobCard(label, worker, context=NewHistoryItem(KIND_DOWNLOAD, label, request.url, self._describe(request)))
+            for (label, request), worker in zip(items, workers)
+        ]
+        self._jobs.add_all(cards)
         for worker in workers:
             self._pool.start(worker)
+
+    @staticmethod
+    def _describe(request: DownloadRequest) -> str:
+        """The quality that was asked for, as shown in History."""
+        if request.mode is Mode.AUDIO:
+            return "MP3 audio"
+        return f"{request.max_height}p" if request.max_height else "Best quality"
+
+    def _on_tab_changed(self, index: int) -> None:
+        if self._tabs.widget(index) is self._history_page:
+            self._history_page.refresh()  # also follows files that moved since last time
+
+    def _record_history(self, card: JobCard, path: str) -> None:
+        item = card.context
+        if not isinstance(item, NewHistoryItem) or not Path(path).is_file():  # e.g. yt-dlp gave us a folder
+            return
+        try:
+            self._history.add(replace(item, title=card.title), path, card.thumbnail)
+        except Exception as exc:  # noqa: BLE001 - a History problem must never hurt a finished download
+            self.statusBar().showMessage(f"Couldn't save this to History: {exc}")
 
     def closeEvent(self, event: QCloseEvent) -> None:
         """Stop everything so the app really exits instead of lingering."""
         self._pool.clear()  # drop queued work that hasn't started
         self._jobs.cancel_all()
         self._convert_page.shutdown()  # cancels its jobs and waits for them to stop
+        self._history_page.shutdown()  # ...and any search for moved files
         self._pool.waitForDone(5000)
         event.accept()

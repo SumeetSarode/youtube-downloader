@@ -7,6 +7,7 @@ really self-contained, since a double-clicked app has no console to look at.
 
 from __future__ import annotations
 
+import os
 import subprocess
 import tempfile
 import threading
@@ -18,6 +19,7 @@ from ytd.core.binaries import NO_WINDOW, deno_path, ffmpeg_path
 from ytd.core.converter import Converter, ConvertRequest
 from ytd.core.downloader import Downloader, clean_error
 from ytd.core.formats import FORMATS, required_encoders
+from ytd.core.history import KIND_DOWNLOAD, HistoryStore, NewHistoryItem, locate_quick
 from ytd.core.models import DownloadRequest, Mode
 from ytd.gui.styles import CHECK, CHEVRON
 
@@ -97,6 +99,29 @@ def try_convert() -> str | None:
             return str(exc)
         if not output.is_file() or output.stat().st_size == 0:
             return "conversion finished but produced no file"
+    return None
+
+
+def try_history() -> str | None:
+    """Record a file in a scratch History, rename and move it, and find it again.
+
+    Proves the database and the file-ID tracking work inside this build.
+    """
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        video = root / "before" / "probe.mp4"
+        video.parent.mkdir()
+        video.write_bytes(os.urandom(200_000))
+        try:
+            store = HistoryStore(root / "data" / "history.db")
+            entry = store.add(NewHistoryItem(KIND_DOWNLOAD, "probe", "https://example.com", "test"), video)
+            (root / "after").mkdir()
+            moved = video.rename(root / "after" / "renamed.mp4")
+            found = locate_quick(entry)
+        except Exception as exc:  # noqa: BLE001 - any failure is the answer
+            return str(exc)
+        if found is None or found.resolve() != moved.resolve():
+            return "couldn't follow a renamed and moved file by its file ID (History would fall back to searching)"
     return None
 
 

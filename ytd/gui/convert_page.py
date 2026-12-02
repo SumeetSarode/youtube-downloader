@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 
 from ytd.core.converter import Converter, ConvertRequest
 from ytd.core.formats import DEFAULT_FORMAT, FORMATS, ConvertFormat
+from ytd.core.history import KIND_CONVERT, NewHistoryItem
 
 from .job_card import JobCard
 from .job_list import JobList
@@ -32,6 +33,7 @@ FILE_FILTER = f"Media files ({' '.join(f'*.{ext}' for ext in _MEDIA_EXTENSIONS)}
 
 class ConvertPage(QWidget):
     format_changed = Signal(str)  # the new format's label
+    job_completed = Signal(object, str)  # (card, path of the converted file)
 
     def __init__(self, converter: Converter | None = None, initial_format: str = DEFAULT_FORMAT) -> None:
         super().__init__()
@@ -45,6 +47,7 @@ class ConvertPage(QWidget):
         root.setSpacing(0)
         root.addWidget(self._build_header(initial_format))
         self._jobs = JobList("No conversions yet. Pick a format, then add some files.")
+        self._jobs.completed.connect(self.job_completed)
         root.addWidget(self._jobs, stretch=1)
 
     # --- public ----------------------------------------------------------
@@ -59,7 +62,13 @@ class ConvertPage(QWidget):
         fmt = self.current_format()
         workers = [ConvertWorker(ConvertRequest(path, fmt), self._converter) for path in paths]
         cards = [
-            JobCard(path.name, worker, start_text="Preparing…", placeholder=path.suffix.lstrip(".").upper())
+            JobCard(
+                path.name,
+                worker,
+                start_text="Preparing…",
+                placeholder=path.suffix.lstrip(".").upper(),
+                context=NewHistoryItem(KIND_CONVERT, path.name, str(path), fmt.label),
+            )
             for path, worker in zip(paths, workers)
         ]
         self._jobs.add_all(cards)

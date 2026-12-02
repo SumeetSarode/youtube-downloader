@@ -2,7 +2,25 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+from pathlib import Path
+
 from ytd.core.models import Progress, Stage
+
+
+def display_path(path: str | Path) -> str:
+    """A path as people write it: '~/Desktop/clip.mp4' rather than '/Users/me/Desktop/clip.mp4'."""
+    path = Path(path)
+    try:
+        return str(Path("~") / path.relative_to(Path.home()))
+    except ValueError:  # not under the home folder: show it in full
+        return str(path)
+
+
+def format_when(timestamp: float) -> str:
+    """'Dec 2, 2026 · 15:45' (no platform-specific strftime flags)."""
+    moment = datetime.fromtimestamp(timestamp)
+    return f"{moment:%b} {moment.day}, {moment:%Y} · {moment:%H:%M}"
 
 
 def format_speed(bps: float | None) -> str:

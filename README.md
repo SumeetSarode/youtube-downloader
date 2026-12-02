@@ -16,6 +16,17 @@ A free video downloader for YouTube and 1000+ other sites, powered by
   MP4, MKV, MOV, WebM, AVI, GIF, MP3, M4A, WAV, FLAC or OGG. Pick the format first, then add
   files. Converted files are saved next to the originals and never overwrite them
   (`clip (1).mp4`). One file converts at a time, with progress, ETA and cancel.
+- **History tab:** everything you downloaded or converted, with its thumbnail, and **where the
+  file is now**. Move or rename a file and History follows it:
+  - Renamed, moved, or its folder renamed: found instantly, using the file system's own
+    file ID (macOS `fsgetpath`, Windows `OpenFileById`).
+  - Copied somewhere else and the original deleted: a copy is a new file, so History does a
+    one-time background search (by size + content fingerprint) of your home folder, trying
+    Desktop, Documents, Downloads, Movies/Videos, Music, Pictures and iCloud Drive first.
+    macOS will ask permission the first time. External drives are not searched.
+  - Deleted, or not found: the row says so, with **Locate…** and **Search again**.
+  History is a small database in your user data folder; nothing is uploaded. Removing items
+  from History never deletes your files.
 
 ## Run from source
 
@@ -41,8 +52,9 @@ python build.py        # -> dist/YTD-<os>-<arch>.zip
 ffmpeg and deno are bundled, so users install nothing. No Mac handy for Windows,
 or vice versa? Run the **Build apps** GitHub Action: it builds both.
 
-`YTD --self-test` checks that the bundled tools work, including a real tiny conversion
-(exit code 0 = good). Add `--url <video link>` to also try a real download.
+`YTD --self-test` checks that the bundled tools work, including a real tiny conversion and
+a History round-trip (record a file, move it, find it again). Exit code 0 = good.
+Add `--url <video link>` to also try a real download.
 
 ### First-launch warnings
 
@@ -54,7 +66,7 @@ The apps are unsigned (signing costs money and needs developer accounts), so:
 ## Layout
 
 ```
-ytd/core/   yt-dlp wrapper + ffmpeg converter; never imports Qt
+ytd/core/   yt-dlp wrapper, ffmpeg converter, history database, file tracking; never imports Qt
 ytd/gui/    PySide6 window, tabs, job cards/lists, workers, styles
 tests/      engine tests use a fake yt-dlp; GUI tests run offscreen
 build.py    PyInstaller build for the current OS

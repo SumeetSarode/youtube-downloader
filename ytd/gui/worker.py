@@ -5,6 +5,7 @@ from __future__ import annotations
 import functools
 import threading
 import urllib.request
+from pathlib import Path
 from typing import Callable
 
 from PySide6.QtCore import QObject, QRunnable, Signal
@@ -12,7 +13,9 @@ from yt_dlp.utils import DownloadCancelled
 
 from ytd.core.converter import ConversionCancelled, Converter, ConvertRequest
 from ytd.core.downloader import Downloader, clean_error
+from ytd.core.history import HistoryEntry
 from ytd.core.models import DownloadRequest, VideoInfo
+from ytd.core.relocate import find_moved
 
 
 class WorkerSignals(QObject):
@@ -115,6 +118,35 @@ class ConvertWorker(JobWorker):
         self.signals.info.emit(VideoInfo(title=source.name), self._converter.thumbnail(source))
         output = self._converter.convert(self._request, self.signals.progress.emit, self._cancel)
         self.signals.finished.emit(str(output), "")
+
+
+class SearchSignals(QObject):
+    done = Signal(object, object)  # SearchWorker, {history entry id: where its file is now}
+
+
+class SearchWorker(QRunnable):
+    """Searches the disk for files that moved in a way their file ID can't follow."""
+
+    def __init__(self, entries: list[HistoryEntry], roots: list[Path]) -> None:
+        super().__init__()
+        self.setAutoDelete(False)  # HistoryPage keeps us alive until we report
+        self.signals = SearchSignals()
+        self.entries = entries
+        self.cancelled = False
+        self._roots = roots
+        self._cancel = threading.Event()
+
+    def cancel(self) -> None:
+        self.cancelled = True
+        self._cancel.set()
+
+    @_tolerate_closed_window
+    def run(self) -> None:
+        try:
+            found = find_moved(self.entries, self._roots, self._cancel)
+        except Exception:  # noqa: BLE001 - a failed search must not take the app down
+            found = {}
+        self.signals.done.emit(self, found)
 
 
 class PlaylistSignals(QObject):

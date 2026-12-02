@@ -8,9 +8,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from PySide6.QtCore import QSettings
+from PySide6.QtCore import QSettings, QStandardPaths
 
 DEFAULT_DIR = Path.home() / "Downloads"
+
+
+def default_history_path() -> Path:
+    """Where History lives: the OS's per-user app-data folder. Nothing is uploaded anywhere."""
+    return Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppDataLocation)) / "history.db"
 
 
 @dataclass(frozen=True)

@@ -170,9 +170,9 @@ def make_window(app, tmp_path):
         window.close()
 
 
-def test_window_has_download_and_convert_tabs(make_window):
+def test_window_has_download_convert_and_history_tabs(make_window):
     tabs = make_window(FakeConverter()).centralWidget()
-    assert [tabs.tabText(i) for i in range(tabs.count())] == ["Download", "Convert"]
+    assert [tabs.tabText(i) for i in range(tabs.count())] == ["Download", "Convert", "History"]
 
 
 def test_convert_format_is_remembered_between_launches(make_window):
