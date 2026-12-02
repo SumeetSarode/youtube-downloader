@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import QThreadPool
+from PySide6.QtCore import Qt, QThreadPool
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
     QApplication,
@@ -18,11 +18,12 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMainWindow,
     QPushButton,
-    QScrollArea,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
 
+from ytd.core.converter import Converter
 from ytd.core.downloader import Downloader, safe_folder_name
 from ytd.core.links import link_hint
 from ytd.core.models import (
@@ -34,7 +35,9 @@ from ytd.core.models import (
     PlaylistInfo,
 )
 
-from .download_card import DownloadCard
+from .convert_page import ConvertPage
+from .job_card import JobCard
+from .job_list import JobList
 from .playlist_dialogs import PlaylistChoice, PlaylistPicker, ask_playlist_choice
 from .settings import Preferences, Settings
 from .worker import DownloadWorker, PlaylistWorker
@@ -44,9 +47,14 @@ MAX_PARALLEL_DOWNLOADS = 3
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, downloader: Downloader | None = None, settings: Settings | None = None) -> None:
+    def __init__(
+        self,
+        downloader: Downloader | None = None,
+        settings: Settings | None = None,
+        converter: Converter | None = None,
+    ) -> None:
         super().__init__()
-        self.setWindowTitle("YTD – Free Video Downloader")
+        self.setWindowTitle("YTD – Video Downloader & Converter")
         self.resize(860, 640)
         self._downloader = downloader or Downloader()
         self._settings = settings or Settings()
@@ -54,16 +62,29 @@ class MainWindow(QMainWindow):
         self._pool.setMaxThreadCount(MAX_PARALLEL_DOWNLOADS)
         self._playlist_jobs: set[PlaylistWorker] = set()
         self._output_dir = Path()
+        prefs = self._settings.load()
 
-        central = QWidget()
-        root = QVBoxLayout(central)
-        root.setContentsMargins(0, 0, 0, 0)
-        root.setSpacing(0)
-        root.addWidget(self._build_header())
-        root.addWidget(self._build_list(), stretch=1)
-        self.setCentralWidget(central)
+        download_tab = QWidget()
+        download_layout = QVBoxLayout(download_tab)
+        download_layout.setContentsMargins(0, 0, 0, 0)
+        download_layout.setSpacing(0)
+        download_layout.addWidget(self._build_header())
+        self._jobs = JobList("No downloads yet. Paste a link above to get started.")
+        download_layout.addWidget(self._jobs, stretch=1)
 
-        self._apply_preferences(self._settings.load())
+        self._convert_page = ConvertPage(converter, initial_format=prefs.convert_format)
+
+        tabs = QTabWidget()
+        tabs.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)  # lets the stylesheet paint the whole strip
+        tabs.addTab(download_tab, "Download")
+        tabs.addTab(self._convert_page, "Convert")
+        logo = QLabel("YTD")
+        logo.setObjectName("logo")
+        logo.setAlignment(Qt.AlignmentFlag.AlignVCenter)
+        tabs.setCornerWidget(logo, Qt.Corner.TopLeftCorner)  # brand sits left of the tabs
+        self.setCentralWidget(tabs)
+
+        self._apply_preferences(prefs)
         self._connect_preference_signals()
 
     # --- UI construction --------------------------------------------------
@@ -73,14 +94,8 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(header)
         layout.setContentsMargins(20, 16, 20, 16)
 
-        logo = QLabel("YTD")
-        logo.setObjectName("logo")
         tagline = QLabel("Paste a link from YouTube or 1000+ other sites")
         tagline.setObjectName("tagline")
-        title_row = QHBoxLayout()
-        title_row.addWidget(logo)
-        title_row.addWidget(tagline)
-        title_row.addStretch()
 
         self._url = QLineEdit()
         self._url.setPlaceholderText("https://www.youtube.com/watch?v=…")
@@ -122,30 +137,11 @@ class MainWindow(QMainWindow):
         folder_row.addWidget(self._folder_label, stretch=1)
         folder_row.addWidget(browse)
 
-        layout.addLayout(title_row)
+        layout.addWidget(tagline)
         layout.addLayout(url_row)
         layout.addLayout(options_row)
         layout.addLayout(folder_row)
         return header
-
-    def _build_list(self) -> QScrollArea:
-        self._list_layout = QVBoxLayout()
-        self._list_layout.setContentsMargins(20, 16, 20, 16)
-        self._list_layout.setSpacing(10)
-
-        self._empty = QLabel("No downloads yet. Paste a link above to get started.")
-        self._empty.setObjectName("empty")
-        self._list_layout.addWidget(self._empty)
-        self._list_layout.addStretch()
-
-        container = QWidget()
-        container.setObjectName("list")
-        container.setLayout(self._list_layout)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
-        scroll.setWidget(container)
-        return scroll
 
     # --- preferences ------------------------------------------------------
     def _apply_preferences(self, prefs: Preferences) -> None:
@@ -164,6 +160,7 @@ class MainWindow(QMainWindow):
             self._quality.currentTextChanged,
             self._subtitles.toggled,
             self._subtitle_lang.currentTextChanged,
+            self._convert_page.format_changed,
         ):
             signal.connect(self._save_preferences)
 
@@ -174,6 +171,7 @@ class MainWindow(QMainWindow):
                 quality=self._quality.currentText(),
                 subtitles=self._subtitles.isChecked(),
                 subtitle_lang=self._subtitle_lang.currentText(),
+                convert_format=self._convert_page.format_label(),
             )
         )
 
@@ -214,7 +212,7 @@ class MainWindow(QMainWindow):
             self._read_playlist(request)  # we ask what to do once we know what's inside
         else:
             self._url.clear()
-            self._add_card(url, request)
+            self._add_cards([(url, request)])
 
     def _read_playlist(self, request: DownloadRequest) -> None:
         if self._playlist_jobs:
@@ -242,7 +240,7 @@ class MainWindow(QMainWindow):
             choice = ask_playlist_choice(self, info, link_hint(request.url).has_video)
             if choice is PlaylistChoice.THIS_VIDEO:
                 self._url.clear()
-                self._add_card(request.url, request)  # noplaylist is on: just that video
+                self._add_cards([(request.url, request)])  # noplaylist is on: just that video
                 return
             if choice is PlaylistChoice.ALL:
                 entries, folder = list(info.entries), playlist_folder
@@ -260,34 +258,25 @@ class MainWindow(QMainWindow):
     def _queue_entries(self, entries: list[PlaylistEntry], request: DownloadRequest, folder: Path) -> None:
         count = len(entries)
         self.statusBar().showMessage(f"Queued {count} video{'s' if count != 1 else ''}", 5000)
-        # Insert in reverse so the first video ends up at the top of the list.
-        for entry in reversed(entries):
-            self._add_card(entry.title, replace(request, url=entry.url, output_dir=folder))
+        self._add_cards(
+            [(entry.title, replace(request, url=entry.url, output_dir=folder)) for entry in entries]
+        )
 
     def _on_playlist_failed(self, job: PlaylistWorker, message: str) -> None:
         self._playlist_jobs.discard(job)
         self.statusBar().showMessage(f"Couldn't read that link: {message}")
 
-    def _add_card(self, label: str, request: DownloadRequest) -> None:
-        worker = DownloadWorker(request, self._downloader)
-        card = DownloadCard(label, worker)
-        card.removed.connect(self._remove_card)
-        self._empty.hide()
-        self._list_layout.insertWidget(0, card)
-        self._pool.start(worker)
-
-    def _remove_card(self, card: DownloadCard) -> None:
-        self._list_layout.removeWidget(card)
-        card.deleteLater()
-        if self._list_layout.count() == 2:  # only the empty label + stretch remain
-            self._empty.show()
+    def _add_cards(self, items: list[tuple[str, DownloadRequest]]) -> None:
+        """Show a card per (label, request), and download them in the order given."""
+        workers = [DownloadWorker(request, self._downloader) for _, request in items]
+        self._jobs.add_all([JobCard(label, worker) for (label, _), worker in zip(items, workers)])
+        for worker in workers:
+            self._pool.start(worker)
 
     def closeEvent(self, event: QCloseEvent) -> None:
         """Stop everything so the app really exits instead of lingering."""
         self._pool.clear()  # drop queued work that hasn't started
-        for i in range(self._list_layout.count()):
-            widget = self._list_layout.itemAt(i).widget()
-            if isinstance(widget, DownloadCard):
-                widget.cancel()
+        self._jobs.cancel_all()
+        self._convert_page.shutdown()  # cancels its jobs and waits for them to stop
         self._pool.waitForDone(5000)
         event.accept()

@@ -18,7 +18,7 @@ def test_defaults_when_nothing_saved(tmp_path):
 def test_round_trip(tmp_path):
     folder = tmp_path / "videos"
     folder.mkdir()
-    saved = Preferences(folder, "720p", True, "French")
+    saved = Preferences(folder, "720p", True, "French", "WebM (video)")
     make(tmp_path).save(saved)
     assert make(tmp_path).load() == saved  # a fresh Settings object = "next launch"
 

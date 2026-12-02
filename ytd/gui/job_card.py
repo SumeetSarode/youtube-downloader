@@ -1,4 +1,4 @@
-"""One row in the download list: thumbnail, title, progress and actions."""
+"""One row in a job list (a download or a conversion): thumbnail, title, progress, actions."""
 
 from __future__ import annotations
 
@@ -18,31 +18,41 @@ from PySide6.QtWidgets import (
 from ytd.core.models import Progress, VideoInfo
 
 from .formatting import format_status
-from .worker import DownloadWorker
+from .worker import JobWorker
 
 THUMB_W, THUMB_H = 128, 72
 
 
-class DownloadCard(QFrame):
+class JobCard(QFrame):
+    """Shows any JobWorker: it only needs the worker's `signals` and `cancel()`."""
+
     removed = Signal(object)  # emits self
 
-    def __init__(self, url: str, worker: DownloadWorker) -> None:
+    def __init__(
+        self,
+        title: str,
+        worker: JobWorker,
+        start_text: str = "Fetching video info…",
+        placeholder: str = "",
+    ) -> None:
         super().__init__()
         self.setObjectName("card")
         self._worker = worker
+        self._start_text = start_text  # what to say once the job leaves the queue
         self._file_path: Path | None = None
 
-        self._thumb = QLabel()
+        self._thumb = QLabel(placeholder)  # shown until a real thumbnail arrives (e.g. "WAV")
         self._thumb.setObjectName("thumb")
         self._thumb.setFixedSize(THUMB_W, THUMB_H)
         self._thumb.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
-        self._title = QLabel(url)
+        self._title = QLabel(title)
         self._title.setObjectName("cardTitle")
         self._title.setWordWrap(True)
 
         self._bar = QProgressBar()
-        self._bar.setRange(0, 0)  # busy until we know more
+        self._bar.setRange(0, 100)  # empty while queued; goes busy once the job starts
+        self._bar.setValue(0)
         self._bar.setTextVisible(False)
         self._bar.setFixedHeight(8)
 
@@ -84,7 +94,8 @@ class DownloadCard(QFrame):
 
     # --- slots -----------------------------------------------------------
     def _on_started(self) -> None:
-        self._status.setText("Fetching video info…")
+        self._bar.setRange(0, 0)  # busy: working, but no percentage yet
+        self._status.setText(self._start_text)
     def _on_info(self, info: VideoInfo, thumb: bytes) -> None:
         self._title.setText(info.title)
         pixmap = QPixmap()

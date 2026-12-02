@@ -7,7 +7,6 @@ from PySide6.QtWidgets import QApplication, QDialog
 
 from ytd.core.models import DownloadResult, Mode, PlaylistEntry, PlaylistInfo
 from ytd.gui import main_window as mw
-from ytd.gui.download_card import DownloadCard
 from ytd.gui.main_window import AUDIO_LABEL, MainWindow
 from ytd.gui.playlist_dialogs import PlaylistChoice
 from ytd.gui.settings import Settings
@@ -61,7 +60,7 @@ def test_request_carries_the_chosen_options(window):
 def test_bad_url_is_rejected_without_starting_anything(window):
     window._url.setText("not a link")
     window._start_download()
-    assert window._empty.isVisibleTo(window)  # still no cards
+    assert window._jobs.cards() == []  # still no cards
     assert "https://" in window._url.placeholderText()
 
 
@@ -113,8 +112,7 @@ def run_flow(app, win, url=PLAYLIST_URL):
 
 
 def cards(win):
-    items = (win._list_layout.itemAt(i).widget() for i in range(win._list_layout.count()))
-    return [w for w in items if isinstance(w, DownloadCard)]
+    return win._jobs.cards()
 
 
 def titles(win):
@@ -245,3 +243,18 @@ def test_normal_video_link_never_prompts_or_looks_up_a_playlist(app, make_window
     win = make_window(NoLookups())
     run_flow(app, win, "https://www.youtube.com/watch?v=abc")
     assert titles(win) == ["https://www.youtube.com/watch?v=abc"]
+
+
+def test_playlist_downloads_start_in_playlist_order(app, make_window, monkeypatch):
+    monkeypatch.setattr(mw, "ask_playlist_choice", lambda *a: PlaylistChoice.ALL)
+    fake = FakeDownloader()
+    win = make_window(fake)
+    win._pool.setMaxThreadCount(1)  # one at a time: start order is then fully deterministic
+    run_flow(app, win)
+    deadline = time.time() + 5
+    while len(fake.requests) < 4 and time.time() < deadline:
+        app.processEvents()
+        time.sleep(0.01)
+
+    assert [r.url for r in fake.requests] == [e.url for e in ENTRIES]  # video 1 first, not video 4
+    assert titles(win) == [e.title for e in ENTRIES]  # ...and shown in the same order

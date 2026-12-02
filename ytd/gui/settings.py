@@ -19,6 +19,7 @@ class Preferences:
     quality: str = ""  # combo-box label; "" = keep the UI default
     subtitles: bool = False
     subtitle_lang: str = ""  # combo-box label; "" = keep the UI default
+    convert_format: str = ""  # Convert tab's format label; "" = keep the UI default
 
 
 class Settings:
@@ -32,6 +33,7 @@ class Settings:
             quality=str(self._store.value("quality", "")),
             subtitles=self._store.value("subtitles", False, type=bool),
             subtitle_lang=str(self._store.value("subtitle_lang", "")),
+            convert_format=str(self._store.value("convert_format", "")),
         )
 
     def save(self, prefs: Preferences) -> None:
@@ -39,4 +41,5 @@ class Settings:
         self._store.setValue("quality", prefs.quality)
         self._store.setValue("subtitles", prefs.subtitles)
         self._store.setValue("subtitle_lang", prefs.subtitle_lang)
+        self._store.setValue("convert_format", prefs.convert_format)
         self._store.sync()

@@ -14,7 +14,8 @@ class Mode(str, Enum):
 
 class Stage(str, Enum):
     DOWNLOADING = "downloading"
-    PROCESSING = "processing"  # merging / converting via ffmpeg
+    CONVERTING = "converting"  # a local file being converted (percent is known)
+    PROCESSING = "processing"  # busy with no known percent (merging, unknown length)
 
 
 #: Quality labels offered in the UI -> max video height (None = no limit).

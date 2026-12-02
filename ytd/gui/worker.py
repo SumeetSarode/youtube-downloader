@@ -1,4 +1,4 @@
-"""Background workers: run yt-dlp off the UI thread and report via signals."""
+"""Background workers: run slow work off the UI thread and report via signals."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from typing import Callable
 from PySide6.QtCore import QObject, QRunnable, Signal
 from yt_dlp.utils import DownloadCancelled
 
+from ytd.core.converter import ConversionCancelled, Converter, ConvertRequest
 from ytd.core.downloader import Downloader, clean_error
 from ytd.core.models import DownloadRequest, VideoInfo
 
@@ -50,20 +51,25 @@ def _fetch_bytes(url: str | None, timeout: float = 10) -> bytes:
         return b""
 
 
-class DownloadWorker(QRunnable):
-    def __init__(self, request: DownloadRequest, downloader: Downloader) -> None:
+class JobWorker(QRunnable):
+    """A cancellable background job that reports through `signals`.
+
+    Subclasses implement `_execute`: do the work, emit `progress`/`info` as they
+    go, and finish by emitting `finished`. Queueing, cancelling and error
+    reporting are handled here once, for every kind of job.
+    """
+
+    def __init__(self) -> None:
         super().__init__()
         self.setAutoDelete(False)  # the card owns us (and our signals)
         self.signals = WorkerSignals()
-        self._request = request
-        self._downloader = downloader
         self._cancel = threading.Event()
 
     def cancel(self) -> None:
         self._cancel.set()
 
-    def _on_info(self, info: VideoInfo) -> None:
-        self.signals.info.emit(info, _fetch_bytes(info.thumbnail_url))
+    def _execute(self) -> None:
+        raise NotImplementedError
 
     @_tolerate_closed_window
     def run(self) -> None:
@@ -72,17 +78,43 @@ class DownloadWorker(QRunnable):
             return
         self.signals.started.emit()
         try:
-            result = self._downloader.download(
-                self._request,
-                on_progress=self.signals.progress.emit,
-                on_info=self._on_info,
-                cancel=self._cancel,
-            )
-            self.signals.finished.emit(str(result.path), result.subtitle_error or "")
-        except DownloadCancelled:
+            self._execute()
+        except (DownloadCancelled, ConversionCancelled):
             self.signals.cancelled.emit()
         except Exception as exc:  # noqa: BLE001 - surface anything to the user
             self.signals.failed.emit(clean_error(exc))
+
+
+class DownloadWorker(JobWorker):
+    def __init__(self, request: DownloadRequest, downloader: Downloader) -> None:
+        super().__init__()
+        self._request = request
+        self._downloader = downloader
+
+    def _on_info(self, info: VideoInfo) -> None:
+        self.signals.info.emit(info, _fetch_bytes(info.thumbnail_url))
+
+    def _execute(self) -> None:
+        result = self._downloader.download(
+            self._request,
+            on_progress=self.signals.progress.emit,
+            on_info=self._on_info,
+            cancel=self._cancel,
+        )
+        self.signals.finished.emit(str(result.path), result.subtitle_error or "")
+
+
+class ConvertWorker(JobWorker):
+    def __init__(self, request: ConvertRequest, converter: Converter) -> None:
+        super().__init__()
+        self._request = request
+        self._converter = converter
+
+    def _execute(self) -> None:
+        source = self._request.source
+        self.signals.info.emit(VideoInfo(title=source.name), self._converter.thumbnail(source))
+        output = self._converter.convert(self._request, self.signals.progress.emit, self._cancel)
+        self.signals.finished.emit(str(output), "")
 
 
 class PlaylistSignals(QObject):

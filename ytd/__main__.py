@@ -11,9 +11,11 @@ def _say(text: str) -> None:
 
 
 def _self_test(args: list[str]) -> int:
-    from ytd.selftest import find_problems, try_download
+    from ytd.selftest import find_problems, try_convert, try_download
 
     problems = find_problems()
+    if error := try_convert():  # offline and quick: proves the Convert tab works in this build
+        problems.append(f"test conversion failed: {error}")
     if "--url" in args:  # optional real download: needs internet
         url = args[args.index("--url") + 1]
         if error := try_download(url):

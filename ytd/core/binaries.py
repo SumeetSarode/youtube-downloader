@@ -8,11 +8,16 @@ the venv or PATH provides.
 from __future__ import annotations
 
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
 #: Folder inside the packaged app where build.py places the deno binary.
 BUNDLED_DENO_DIR = "deno"
+
+#: Stops a console window flashing up when a windowed Windows app runs ffmpeg etc.
+#: (0 = no flags, on macOS/Linux.)
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
 def _exe(name: str) -> str:

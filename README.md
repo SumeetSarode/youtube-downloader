@@ -12,6 +12,10 @@ A free video downloader for YouTube and 1000+ other sites, powered by
 - Optional subtitles as a `.srt` file next to the video
 - Remembers your folder and options between launches
 - Up to 3 downloads at once; each can be cancelled
+- **Convert tab:** drop (or choose) video/audio files on your computer and convert them to
+  MP4, MKV, MOV, WebM, AVI, GIF, MP3, M4A, WAV, FLAC or OGG. Pick the format first, then add
+  files. Converted files are saved next to the originals and never overwrite them
+  (`clip (1).mp4`). One file converts at a time, with progress, ETA and cancel.
 
 ## Run from source
 
@@ -37,7 +41,8 @@ python build.py        # -> dist/YTD-<os>-<arch>.zip
 ffmpeg and deno are bundled, so users install nothing. No Mac handy for Windows,
 or vice versa? Run the **Build apps** GitHub Action: it builds both.
 
-`YTD --self-test` checks that the bundled tools work (exit code 0 = good).
+`YTD --self-test` checks that the bundled tools work, including a real tiny conversion
+(exit code 0 = good). Add `--url <video link>` to also try a real download.
 
 ### First-launch warnings
 
@@ -49,8 +54,8 @@ The apps are unsigned (signing costs money and needs developer accounts), so:
 ## Layout
 
 ```
-ytd/core/   yt-dlp wrapper; never imports Qt
-ytd/gui/    PySide6 window, cards, workers, styles
+ytd/core/   yt-dlp wrapper + ffmpeg converter; never imports Qt
+ytd/gui/    PySide6 window, tabs, job cards/lists, workers, styles
 tests/      engine tests use a fake yt-dlp; GUI tests run offscreen
 build.py    PyInstaller build for the current OS
 ```

@@ -53,7 +53,7 @@ def ask_playlist_choice(parent: QWidget, info: PlaylistInfo, has_video: bool) ->
     choices[
         box.addButton(f"Entire playlist ({len(info.entries)})", QMessageBox.ButtonRole.ActionRole)
     ] = PlaylistChoice.ALL
-    choices[box.addButton("Choose videos\u2026", QMessageBox.ButtonRole.ActionRole)] = PlaylistChoice.PICK
+    choices[box.addButton("Choose videos…", QMessageBox.ButtonRole.ActionRole)] = PlaylistChoice.PICK
     box.addButton(QMessageBox.StandardButton.Cancel)  # also what Esc / closing the box does
 
     box.setDefaultButton(next(iter(choices)))  # the safest option comes first
@@ -66,18 +66,18 @@ class PlaylistPicker(QDialog):
 
     def __init__(self, info: PlaylistInfo, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setWindowTitle(f"Choose videos \u2013 {info.title or 'Playlist'}")
+        self.setWindowTitle(f"Choose videos – {info.title or 'Playlist'}")
         self.resize(900, 640)  # size when un-maximized
         self.setWindowState(Qt.WindowState.WindowMaximized)
         self._entries = info.entries
 
         heading = QLabel(info.title or "Playlist")
         heading.setObjectName("heading")
-        subtitle = QLabel(f"{_videos(len(self._entries))} \u2013 tick the ones you want")
+        subtitle = QLabel(f"{_videos(len(self._entries))} – tick the ones you want")
         subtitle.setObjectName("muted")
 
         self._filter = QLineEdit()
-        self._filter.setPlaceholderText("Filter by title\u2026")
+        self._filter.setPlaceholderText("Filter by title…")
         self._filter.setAccessibleName("Filter videos by title")
         self._filter.setClearButtonEnabled(True)
         self._filter.textChanged.connect(self._apply_filter)

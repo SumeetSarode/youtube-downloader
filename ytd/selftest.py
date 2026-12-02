@@ -14,32 +14,58 @@ from pathlib import Path
 
 from yt_dlp import dependencies
 
-from ytd.core.binaries import deno_path, ffmpeg_path
+from ytd.core.binaries import NO_WINDOW, deno_path, ffmpeg_path
+from ytd.core.converter import Converter, ConvertRequest
 from ytd.core.downloader import Downloader, clean_error
+from ytd.core.formats import FORMATS, required_encoders
 from ytd.core.models import DownloadRequest, Mode
 from ytd.gui.styles import CHECK, CHEVRON
+
+
+def _run(program: str, *args: str, timeout: int = 60) -> subprocess.CompletedProcess[str] | None:
+    try:
+        return subprocess.run(
+            [program, *args], capture_output=True, text=True, errors="replace",
+            timeout=timeout, creationflags=NO_WINDOW,
+        )  # fmt: skip
+    except (OSError, subprocess.SubprocessError):
+        return None
 
 
 def _runs(program: str | None, flag: str) -> bool:
     if not program or not Path(program).exists():
         return False
-    try:
-        result = subprocess.run(
-            [program, flag],
-            capture_output=True,
-            timeout=30,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
-    except (OSError, subprocess.SubprocessError):
-        return False
-    return result.returncode == 0
+    result = _run(program, flag, timeout=30)
+    return result is not None and result.returncode == 0
+
+
+def parse_encoders(ffmpeg_encoders_output: str) -> set[str]:
+    """Names from `ffmpeg -encoders`: lines like ' V....D libx264   H.264 ...'."""
+    names = set()
+    for line in ffmpeg_encoders_output.splitlines():
+        parts = line.split()
+        # 6-character capability flags, then the name. (The legend lines 'V..... = Video'
+        # also start with 6 characters, so skip the '=' token.)
+        if len(parts) >= 2 and len(parts[0]) == 6 and parts[1] != "=":
+            names.add(parts[1])
+    return names
+
+
+def missing_encoders(ffmpeg: str) -> set[str]:
+    """Encoders the Convert tab needs that this ffmpeg build lacks."""
+    needed = set().union(*(required_encoders(fmt) for fmt in FORMATS.values()))
+    result = _run(ffmpeg, "-hide_banner", "-encoders", timeout=30)
+    return needed - parse_encoders(result.stdout if result else "")
 
 
 def find_problems() -> list[str]:
     """Return human-readable problems; an empty list means all good."""
     problems = []
-    if not _runs(ffmpeg_path(), "-version"):
-        problems.append("ffmpeg is missing or won't run (needed for merging and MP3).")
+    ffmpeg = ffmpeg_path()
+    if not _runs(ffmpeg, "-version"):
+        problems.append("ffmpeg is missing or won't run (needed for merging, MP3 and converting).")
+    elif missing := missing_encoders(ffmpeg):
+        problems.append(f"this ffmpeg can't encode: {', '.join(sorted(missing))} (some Convert formats would fail).")
     if not _runs(deno_path(), "--version"):
         problems.append("deno is missing or won't run (needed for YouTube).")
     if dependencies.yt_dlp_ejs is None:
@@ -48,6 +74,30 @@ def find_problems() -> list[str]:
         if not Path(asset).exists():
             problems.append(f"UI asset missing: {asset}")
     return problems
+
+
+def try_convert() -> str | None:
+    """Make a 1-second clip and really convert it. Returns an error or None.
+
+    Offline and quick. Proves the Convert tab works inside the packaged app.
+    """
+    ffmpeg = ffmpeg_path() or "ffmpeg"
+    with tempfile.TemporaryDirectory() as folder:
+        clip = Path(folder) / "probe.mp4"
+        made = _run(
+            ffmpeg, "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=duration=1:size=128x96:rate=10",
+            "-f", "lavfi", "-i", "sine=duration=1", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+            "-shortest", str(clip),
+        )  # fmt: skip
+        if made is None or made.returncode != 0 or not clip.is_file():
+            return "couldn't create a test clip with ffmpeg"
+        try:
+            output = Converter().convert(ConvertRequest(clip, FORMATS["MKV (video)"]), lambda _: None, threading.Event())
+        except Exception as exc:  # noqa: BLE001 - any failure is the answer
+            return str(exc)
+        if not output.is_file() or output.stat().st_size == 0:
+            return "conversion finished but produced no file"
+    return None
 
 
 def try_download(url: str) -> str | None:

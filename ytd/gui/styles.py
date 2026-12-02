@@ -11,13 +11,27 @@ TEXT = "#1f2328"
 MUTED = "#57606a"  # 6.4:1 on white
 BORDER = "#d0d7de"
 SURFACE = "#f6f8fa"
+STRONG_BORDER = "#8c959f"  # 3.2:1 on white: enough to see a drop target's edge
 DANGER = "#b42318"
 
 STYLESHEET = f"""
 QWidget {{ font-size: 14px; color: {TEXT}; background: white; }}
 QMainWindow, QScrollArea, #list {{ background: {SURFACE}; }}
 #header {{ background: white; border-bottom: 1px solid {BORDER}; }}
-#logo {{ font-size: 22px; font-weight: 700; color: {GREEN}; }}
+#logo {{ font-size: 22px; font-weight: 700; color: {GREEN}; padding: 0 14px 0 20px; }}
+QTabWidget {{ background: white; }}
+QTabWidget::pane {{ border: none; border-top: 1px solid {BORDER}; }}
+QTabBar {{ background: white; }}
+QTabBar::tab {{
+    padding: 12px 22px; margin-right: 4px; background: white; color: {MUTED};
+    border: none; border-bottom: 3px solid transparent; font-weight: 600;
+}}
+QTabBar::tab:selected {{ color: {GREEN}; border-bottom: 3px solid {GREEN}; }}
+QTabBar::tab:hover:!selected {{ color: {TEXT}; background: {SURFACE}; }}
+#dropzone {{ border: 2px dashed {STRONG_BORDER}; border-radius: 10px; background: white; }}
+#dropzone[dragging="true"] {{ border-color: {GREEN}; background: #f0faf3; }}
+#dropzone QLabel {{ background: transparent; }}
+#dropTitle {{ font-size: 16px; font-weight: 600; }}
 #heading {{ font-size: 20px; font-weight: 700; }}
 QListWidget {{ background: white; border: 1px solid {BORDER}; border-radius: 6px; }}
 QListWidget::item {{ padding: 8px 6px; }}
@@ -50,7 +64,9 @@ QPushButton#danger {{ color: {DANGER}; }}
 #card {{ background: white; border: 1px solid {BORDER}; border-radius: 8px; }}
 #card QLabel {{ background: transparent; }}
 #cardTitle {{ font-weight: 600; }}
-#thumb {{ background: {SURFACE}; border-radius: 4px; }}
+#card #thumb {{
+    background: {SURFACE}; border-radius: 4px; color: {MUTED}; font-weight: 600;
+}}
 #error {{ color: {DANGER}; }}
 QStatusBar {{ background: white; border-top: 1px solid {BORDER}; color: {MUTED}; }}
 QStatusBar QLabel {{ background: transparent; color: {MUTED}; }}
