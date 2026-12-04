@@ -94,6 +94,16 @@ def test_script_has_no_syntax_errors(tmp_path):
     assert json.loads(result.stdout.strip() or "[]") == []
 
 
+def test_invoke_native_keeps_output_and_errors_apart(tmp_path):
+    """Decisions are made from stdout; a program's stderr chatter must never leak into it."""
+    out = ps_json(
+        "$r = Invoke-Native 'powershell' @('-NoProfile', '-Command', \"[Console]::Out.Write('data'); [Console]::Error.Write('noise'); exit 3\") '' 30; "
+        "[pscustomobject]@{ output = $r.Output; error = $r.Error; code = $r.Code } | ConvertTo-Json -Compress",
+        tmp_path / "home",
+    )
+    assert out == {"output": "data", "error": "noise", "code": 3}
+
+
 def test_invoke_native_gives_up_on_a_stuck_program(tmp_path):
     out = ps_json(
         "$r = Invoke-Native 'powershell' @('-NoProfile', '-Command', 'Start-Sleep 30') '' 2; "
@@ -188,6 +198,24 @@ def test_a_version_that_failed_before_is_not_retried(tmp_path, remote):
 
     assert out["Status"] == "skipped-bad"
     assert version(home) == "one"
+
+
+def test_git_warnings_on_stderr_do_not_stop_updates(tmp_path, remote):
+    """Regression: git can print harmless warnings (here: a corrupt pack index). They once looked like
+    'local changes', so the launcher silently stopped updating for good."""
+    home = tmp_path / "home"
+    install(home, remote)
+    pack_dir = home / "app" / ".git" / "objects" / "pack"
+    (pack_dir / "junk.idx").write_bytes(b"not a real index")  # git only complains when a .pack sits beside it
+    (pack_dir / "junk.pack").write_bytes(b"not a real pack")
+    noisy = subprocess.run(["git", "status", "--porcelain"], cwd=home / "app", capture_output=True, text=True)
+    assert "too small" in noisy.stderr and noisy.stdout.strip() == ""  # precondition: warnings on stderr, tree clean
+    new_sha = publish(remote, "two")
+
+    out = ps_json(UPDATE, home, remote)
+
+    assert (out["Status"], out["New"]) == ("updated", new_sha)  # and the sha is clean: no warning text glued on
+    assert version(home) == "two"
 
 
 def test_untracked_files_do_not_block_updates(tmp_path, remote):

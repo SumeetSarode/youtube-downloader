@@ -63,6 +63,8 @@ function Format-Arg([string]$Arg) {
 }
 
 # Runs a program, captures its output, and gives up after $TimeoutSec. Never throws for a bad exit code.
+# Output is stdout ONLY (what decisions are made from); Error is stderr (what messages are built from).
+# Git writes harmless warnings to stderr, and they must never look like data or like "local changes".
 function Invoke-Native([string]$Exe, [string[]]$Arguments, [string]$WorkDir, [int]$TimeoutSec = 60) {
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $Exe
@@ -77,10 +79,14 @@ function Invoke-Native([string]$Exe, [string[]]$Arguments, [string]$WorkDir, [in
     $stderr = $process.StandardError.ReadToEndAsync()
     if (-not $process.WaitForExit($TimeoutSec * 1000)) {
         try { $process.Kill() } catch { }
-        return [pscustomobject]@{ Code = $null; Output = ''; TimedOut = $true }
+        return [pscustomobject]@{ Code = $null; Output = ''; Error = ''; TimedOut = $true }
     }
     $process.WaitForExit()   # lets the output readers finish
-    return [pscustomobject]@{ Code = $process.ExitCode; Output = ($stdout.Result + $stderr.Result).Trim(); TimedOut = $false }
+    return [pscustomobject]@{ Code = $process.ExitCode; Output = $stdout.Result.Trim(); Error = $stderr.Result.Trim(); TimedOut = $false }
+}
+
+function Get-ErrorText($Result) {   # the most useful text to show a person when a program failed
+    return (@($Result.Error, $Result.Output) | Where-Object { $_ }) -join "`n"
 }
 
 function Invoke-Git([string]$Dir, [string[]]$GitArgs, [int]$TimeoutSec = 60) {
@@ -172,7 +178,7 @@ function Ensure-Repo {
     }
     $clone = Invoke-Git (Split-Path $AppDir) @('clone', '--quiet', '--branch', $Branch, $RepoUrl, $AppDir) 300
     if ($clone.Code -ne 0) {
-        throw "Could not download YTD from $RepoUrl. The first run needs an internet connection.`n$($clone.Output)"
+        throw "Could not download YTD from $RepoUrl. The first run needs an internet connection.`n$(Get-ErrorText $clone)"
     }
     return $true
 }
@@ -198,7 +204,7 @@ function Update-Repo([string]$Dir, [string]$Branch, [string]$BadFile, [int]$Fetc
         return New-UpdateResult 'skipped-bad' $head $head   # failed its self-check before: don't try it on every launch
     }
     $reset = Invoke-Git $Dir @('reset', '--hard', $remote)
-    if ($reset.Code -ne 0) { return New-UpdateResult 'error' $head $head $reset.Output }
+    if ($reset.Code -ne 0) { return New-UpdateResult 'error' $head $head (Get-ErrorText $reset) }
     return New-UpdateResult 'updated' $head $remote
 }
 
@@ -206,7 +212,7 @@ function Revert-Repo([string]$Dir, [string]$GoodSha, [string]$BadSha, [string]$B
     New-Item -ItemType Directory -Force -Path (Split-Path $BadFile) | Out-Null
     Set-Content -LiteralPath $BadFile -Value $BadSha -Encoding ASCII
     $reset = Invoke-Git $Dir @('reset', '--hard', $GoodSha)
-    if ($reset.Code -ne 0) { throw "Could not go back to the previous version: $($reset.Output)" }
+    if ($reset.Code -ne 0) { throw "Could not go back to the previous version: $(Get-ErrorText $reset)" }
 }
 
 function Show-UpdateResult($Result) {
