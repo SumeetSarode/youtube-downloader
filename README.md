@@ -61,7 +61,9 @@ git push origin main              # day-to-day work
 git push origin main:release      # promote: every installed copy picks it up on its next launch
 ```
 
-Run the tests first (`python -m pytest`). CI runs them on Windows and macOS for every push.
+Run the tests first (`python -m pytest`). CI also runs them on Windows and macOS for every push to
+`main` or `release` and every pull request. Wait for it to be green before promoting. Tagging a
+version (`git tag v0.2.0 && git push origin v0.2.0`) additionally builds the packaged apps.
 
 ## Run from source
 

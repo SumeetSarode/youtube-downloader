@@ -1,14 +1,19 @@
-name: Build apps
+name: Test and build apps
 
-# Builds YTD.app (macOS) and YTD.exe (Windows) and attaches the zips to the run.
-# PyInstaller can't cross-compile, so each OS builds on its own runner.
+# Every push to main or release, and every pull request, runs the tests on Windows and macOS.
+# That is the gate before promoting main to release (see README: "Publishing a version").
+#
+# Version tags (v*) and manual runs also build YTD.app (macOS) and YTD.exe (Windows) and attach
+# the zips to the run. PyInstaller can't cross-compile, so each OS builds on its own runner.
 on:
   workflow_dispatch:
+  pull_request:
   push:
+    branches: [main, release]
     tags: ["v*"]
 
 jobs:
-  build:
+  test:
     strategy:
       fail-fast: false
       matrix:
@@ -19,8 +24,23 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - run: pip install -e ".[dev,build]"
+      - run: pip install -e ".[dev]"
       - run: python -m pytest -q
+
+  build:
+    needs: test
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -e ".[build]"
       - run: python build.py
 
       # A double-clicked app has no console, so prove it is self-contained
