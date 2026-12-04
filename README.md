@@ -28,6 +28,41 @@ A free video downloader for YouTube and 1000+ other sites, powered by
   History is a small database in your user data folder; nothing is uploaded. Removing items
   from History never deletes your files.
 
+## Windows: install once, then just double-click
+
+The easiest way to run YTD on Windows, and the one that keeps itself current.
+
+1. Download **`windows/Install YTD.bat`** from this repository and double-click it.
+   (Windows may show a one-time "unknown publisher" warning: choose *More info* → *Run anyway*.)
+2. Wait while it sets itself up. The first run takes a few minutes: it fetches Python, the
+   Qt toolkit, ffmpeg and the downloader engine.
+3. From then on, use the **YTD** icon on your Desktop.
+
+Every double-click does this, in a few seconds:
+
+- **Checks for a newer version** and installs it. Offline? It simply opens the version you have.
+- **Self-checks a new version** (`YTD --self-test`). If it is broken, YTD goes back to the previous
+  version and does not retry that one.
+- **Keeps the downloader engine (yt-dlp) fresh**, at most once a day, because sites change often.
+- **Installs what is missing:** if git or uv is not on the PC it sets up private copies for YTD
+  (no administrator rights needed). Everything lives in `%LOCALAPPDATA%\YTD`.
+
+Only versions promoted to the **`release`** branch reach users, so `main` can move freely.
+See *Publishing a version* below. The last launch's log is `%LOCALAPPDATA%\YTD\last-launch.log`.
+
+A machine that needs a download mirror or a different package index can set these environment
+variables (nothing has to be edited or committed): `YTD_REPO_URL`, `YTD_BRANCH`, `YTD_HOME`,
+`YTD_MINGIT_URL`, `YTD_UV_URL`, and uv's own `UV_DEFAULT_INDEX`.
+
+### Publishing a version
+
+```
+git push origin main              # day-to-day work
+git push origin main:release      # promote: every installed copy picks it up on its next launch
+```
+
+Run the tests first (`python -m pytest`). CI runs them on Windows and macOS for every push.
+
 ## Run from source
 
 ```bash
@@ -67,6 +102,7 @@ The apps are unsigned (signing costs money and needs developer accounts), so:
 
 ```
 ytd/core/   yt-dlp wrapper, ffmpeg converter, history database, file tracking; never imports Qt
+windows/    the self-updating launcher (ytd.ps1), the installer, and the Desktop icon
 ytd/gui/    PySide6 window, tabs, job cards/lists, workers, styles
 tests/      engine tests use a fake yt-dlp; GUI tests run offscreen
 build.py    PyInstaller build for the current OS
