@@ -36,7 +36,7 @@ function Get-Setting([string]$Name, [string]$Default) {
 }
 
 # --- settings -----------------------------------------------------------------------------------
-$RepoUrl      = Get-Setting 'YTD_REPO_URL' 'https://github.com/SumeetSarode/ytd.git'
+$RepoUrl      = Get-Setting 'YTD_REPO_URL' 'https://github.com/SumeetSarode/youtube-downloader.git'
 $Branch       = Get-Setting 'YTD_BRANCH' 'release'   # only versions promoted to this branch reach users
 $YtdHome      = Get-Setting 'YTD_HOME' (Join-Path $env:LOCALAPPDATA 'YTD')
 $AppDir       = Join-Path $YtdHome 'app'
